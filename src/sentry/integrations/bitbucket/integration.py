@@ -14,6 +14,7 @@ from scm.errors import ResourceNotFound, SCMCodedError
 from scm.helpers import iter_all_pages
 from scm.types import (
     GetRepositoryByNameProtocol,
+    GetRepositoryProtocol,
     GitRepository,
     ListRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
@@ -216,8 +217,13 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def has_repo_access(self, repo: RpcRepository) -> bool:
         try:
             scm = bitbucket_scm(repo, self.model.id, referrer="repository-access")
-            assert isinstance(scm, ListRepositoryWebhooksProtocol)
-            scm_actions.list_repository_webhooks(scm)
+            if self.model.metadata.get("forge") is not None:
+                # The Forge token can't read webhooks.
+                assert isinstance(scm, GetRepositoryProtocol)
+                scm_actions.get_repository(scm)
+            else:
+                assert isinstance(scm, ListRepositoryWebhooksProtocol)
+                scm_actions.list_repository_webhooks(scm)
         except SCMCodedError:
             return False
         return True
