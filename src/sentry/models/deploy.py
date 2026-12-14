@@ -22,11 +22,14 @@ class Deploy(Model):
     organization_id = BoundedBigIntegerField(db_index=True)
     release = FlexibleForeignKey("sentry.Release")
     environment_id = BoundedPositiveIntegerField(db_index=True)
+    new_environment_id = BoundedBigIntegerField(null=True)
     date_finished = models.DateTimeField(default=timezone.now, db_index=True)
     date_started = models.DateTimeField(null=True, blank=True)
     name = models.CharField(max_length=64, null=True, blank=True)
     url = models.URLField(null=True, blank=True)
     notified = models.BooleanField(null=True, db_index=True, default=False)
+    # The client that created the deploy, like `Release.user_agent`.
+    user_agent = models.TextField(null=True)
 
     class Meta:
         app_label = "sentry"

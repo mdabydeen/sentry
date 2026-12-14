@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -155,7 +155,7 @@ def find_or_create_release(
             organization_id=project.organization_id,
             projects=project,
             version__regex=rf"^{re.escape(base_version)}(\+\d+)?$",
-        ).first()
+        ).first()  # noqa: S035
 
         if existing_release:
             logger.info(
