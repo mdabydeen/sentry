@@ -7,6 +7,7 @@ import pytest
 import responses
 from cryptography.fernet import Fernet
 from django.core.cache import cache
+from requests.exceptions import ReadTimeout
 from responses import matchers
 
 from sentry.constants import ObjectStatus
@@ -16,11 +17,16 @@ from sentry.integrations.atlassian_forge.installation import (
 )
 from sentry.integrations.bitbucket.tasks import store_forge_push_commits, sync_forge_installation
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
-from sentry.shared_integrations.exceptions import ApiError, ApiUnauthorized
+from sentry.shared_integrations.exceptions import ApiError, ApiTimeoutError, ApiUnauthorized
 from sentry.testutils.cases import TestCase
-from sentry.testutils.silo import cell_silo_test, control_silo_test
+from sentry.testutils.silo import (
+    assume_test_silo_mode_of,
+    cell_silo_test,
+    control_silo_test,
+)
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
 INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
@@ -200,7 +206,7 @@ class StoreForgePushCommitsTest(TestCase):
         responses.add(
             responses.GET,
             f"{REPOSITORY_PATH}/commits/{NEW}",
-            match=[matchers.query_param_matcher({"exclude": BEFORE, "pagelen": "2"})],
+            match=[matchers.query_param_matcher({"pagelen": "2"})],
             json={
                 "values": [
                     api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
@@ -224,19 +230,31 @@ class StoreForgePushCommitsTest(TestCase):
 
     @responses.activate
     def test_reads_commits_the_listing_misses_one_by_one(self) -> None:
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=404, json={})
+        # A merge: the page fills up with the other parent's history.
         responses.add(
             responses.GET,
-            f"{REPOSITORY_PATH}/commit/{NEW}",
-            json=api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "3"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Merge", "Jane Doe <jane@example.com>"),
+                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
+                ]
+            },
         )
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commit/{OLD}", status=404, json={})
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{OLD}",
+            match=[matchers.query_param_matcher({"pagelen": "1"})],
+            json={"values": [api_commit(OLD, "First", "Jane Doe <jane@example.com>")]},
+        )
+        # Gone since the push.
+        gone = "d" * 40
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{gone}", status=404, json={})
 
-        self.store([NEW, OLD])
+        self.store([NEW, OLD, gone])
 
-        assert list(
-            Commit.objects.filter(repository_id=self.repo.id).values_list("key", flat=True)
-        ) == [NEW]
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
 
     @responses.activate
     def test_skips_repositories_no_longer_linked(self) -> None:
@@ -248,7 +266,7 @@ class StoreForgePushCommitsTest(TestCase):
         assert not Commit.objects.filter(repository_id=self.repo.id).exists()
 
     @responses.activate
-    def test_lists_a_new_branch_without_exclude(self) -> None:
+    def test_stores_a_new_branch(self) -> None:
         responses.add(
             responses.GET,
             f"{REPOSITORY_PATH}/commits/{NEW}",
@@ -269,11 +287,13 @@ class StoreForgePushCommitsTest(TestCase):
         responses.add(
             responses.GET,
             f"{REPOSITORY_PATH}/commits/{NEW}",
-            match=[matchers.query_param_matcher({"exclude": BEFORE, "pagelen": "100"})],
+            match=[matchers.query_param_matcher({"pagelen": "100"})],
             json={
                 "values": [
                     api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
                     api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                    api_commit(BEFORE, "Before the push", "Jane Doe <jane@example.com>"),
+                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
                 ]
             },
         )
@@ -318,10 +338,27 @@ class StoreForgePushCommitsTest(TestCase):
         assert not Commit.objects.filter(repository_id=self.repo.id).exists()
 
     @responses.activate
+    def test_gives_up_when_the_organization_was_unlinked(self) -> None:
+        with assume_test_silo_mode_of(OrganizationIntegration):
+            OrganizationIntegration.objects.filter(integration_id=self.integration.id).delete()
+
+        self.store([NEW])
+
+        assert len(responses.calls) == 0
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
     def test_raises_for_a_retry_when_bitbucket_fails(self) -> None:
         responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=500, json={})
 
         with pytest.raises(ApiError):
+            self.store([NEW])
+
+    @responses.activate
+    def test_raises_for_a_retry_when_bitbucket_times_out(self) -> None:
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", body=ReadTimeout())
+
+        with pytest.raises(ApiTimeoutError):
             self.store([NEW])
 
     @responses.activate

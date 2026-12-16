@@ -48,8 +48,6 @@ class BitbucketAPIPath:
     workspace = "/2.0/workspaces/{workspace}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
     user_workspace_permission = "/2.0/user/workspaces/{workspace}/permission"
-    repository_commit = "/2.0/repositories/{repo}/commit/{sha}"
-    repository_commits = "/2.0/repositories/{repo}/commits/{revision}"
 
 
 class BitbucketConnectAuth(AuthBase):
@@ -155,29 +153,6 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
 
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))
-
-    def get_commit(self, repo: str, sha: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            BitbucketAPIPath.repository_commit.format(repo=repo, sha=sha)
-        )
-        return response
-
-    def get_commits(
-        self, repo: str, revision: str, exclude: str | None = None, pagelen: int | None = None
-    ) -> list[dict[str, Any]]:
-        """One page of the commits reachable from revision, newest first, leaving out those
-        reachable from exclude."""
-        params: dict[str, Any] = {}
-        if exclude is not None:
-            params["exclude"] = exclude
-        if pagelen is not None:
-            params["pagelen"] = pagelen
-        data = self.get_mapping(
-            BitbucketAPIPath.repository_commits.format(repo=repo, revision=revision),
-            params=params,
-        )
-        values: list[dict[str, Any]] = data["values"]
-        return values
 
     def check_file(self, repo: Repository, path: str, version: str | None) -> bool | None:
         """True if the file exists, else None. Only hits are cached."""
