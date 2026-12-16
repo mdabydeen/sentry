@@ -330,6 +330,24 @@ class StoreForgePushCommitsTest(TestCase):
         assert other_repo.name == "my-workspace/renamed-repo"
 
     @responses.activate
+    def test_truncates_long_author_names(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            json={
+                "values": [
+                    api_commit(NEW, "Second", f"{'J' * 200} <long@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD])
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+        assert CommitAuthor.objects.get(email="long@example.com").name == "J" * 128
+
+    @responses.activate
     def test_gives_up_when_access_is_gone(self) -> None:
         responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=403, json={})
 

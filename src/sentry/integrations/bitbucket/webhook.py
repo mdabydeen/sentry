@@ -125,7 +125,7 @@ def store_commits(
             authors[author_email] = author = CommitAuthor.objects.get_or_create(
                 organization_id=organization_id,
                 email=author_email,
-                defaults={"name": commit["author"]["raw"].split("<")[0].strip()},
+                defaults={"name": commit["author"]["raw"].split("<")[0].strip()[:128]},
             )[0]
         else:
             author = authors[author_email]
