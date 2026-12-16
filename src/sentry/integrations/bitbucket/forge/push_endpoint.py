@@ -10,6 +10,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.constants import ObjectStatus
+from sentry.integrations.atlassian_forge.invocation_token import workspace_id_from_claims
 from sentry.integrations.bitbucket.forge.invocation import braced_uuid, forge_installation_id
 from sentry.integrations.bitbucket.tasks import MAX_PUSH_COMMITS, store_forge_push_commits
 from sentry.integrations.services.integration import integration_service
@@ -48,7 +49,6 @@ class _ForgePush(BaseModel):
 
 class _ForgePushEvent(BaseModel):
     # https://developer.atlassian.com/platform/forge/events-reference/bitbucket/
-    workspace: _ForgeEntity
     repository: _ForgeEntity
     push: _ForgePush
 
@@ -87,7 +87,11 @@ class BitbucketForgePushEndpoint(Endpoint):
         ):
             return self.respond({"detail": "Invalid delivery signature"}, status=401)
         _, _, token = (authorization or "").partition(" ")
-        installation_id = (jwt.peek_claims(token).get("app") or {}).get("installationId")
+        # Control verified these claims. The event's body isn't signed by Forge, so the
+        # workspace comes from here too.
+        claims = jwt.peek_claims(token)
+        installation_id = (claims.get("app") or {}).get("installationId")
+        workspace_uuid = braced_uuid(workspace_id_from_claims(claims))
 
         try:
             event = _ForgePushEvent.parse_obj(request.data)
@@ -99,7 +103,6 @@ class BitbucketForgePushEndpoint(Endpoint):
             )
             _record("invalid_payload")
             return self.respond(status=202)
-        workspace_uuid = braced_uuid(event.workspace.uuid)
         repository_uuid = braced_uuid(event.repository.uuid)
         if workspace_uuid is None or repository_uuid is None:
             logger.info("bitbucket.forge.push.invalid_payload", extra={"fields": ["uuid"]})
