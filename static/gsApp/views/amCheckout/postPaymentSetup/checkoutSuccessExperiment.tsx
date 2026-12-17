@@ -1,6 +1,7 @@
 import {useState} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import {useExperiment} from 'sentry/utils/useExperiment';
@@ -75,14 +76,17 @@ export function CheckoutSuccessExperiment({
 
   return (
     <CheckoutSuccessLayout header={<PostPaymentHeader />}>
-      <CheckoutSuccess
-        {...checkoutSuccessProps}
-        primaryAction={
-          <Button variant="primary" onClick={() => setIsExploring(true)}>
-            {t('Explore Sentry')}
-          </Button>
-        }
-      />
+      {/* Bottom padding lifts the centred receipt closer to the header. */}
+      <Container paddingBottom="3xl">
+        <CheckoutSuccess
+          {...checkoutSuccessProps}
+          primaryAction={
+            <Button variant="primary" onClick={() => setIsExploring(true)}>
+              {t('Explore Sentry')}
+            </Button>
+          }
+        />
+      </Container>
     </CheckoutSuccessLayout>
   );
 }
