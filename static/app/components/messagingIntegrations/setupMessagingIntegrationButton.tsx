@@ -4,6 +4,7 @@ import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 
+import {IntegrationSetupCtaViewTracker} from 'sentry/components/integrations/integrationSetupCtaViewTracker';
 import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/messagingProviders';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
@@ -133,6 +134,11 @@ export function SetupMessagingIntegrationButton({analyticsView, variant}: Props)
           >
             {t('Connect to messaging')}
           </Button>
+          <IntegrationSetupCtaViewTracker
+            integration="messaging"
+            view={analyticsView}
+            variant={variant}
+          />
         </div>
       )}
     </IntegrationFeatures>
