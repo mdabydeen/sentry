@@ -8,7 +8,7 @@ import {motion} from 'motion/react';
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';
 
-import {LinkButton} from '@sentry/scraps/button';
+import {LinkButton, type ButtonProps} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -53,6 +53,10 @@ export interface CheckoutSuccessProps {
    * The screen's main action. Defaults to a link to the subscription overview.
    */
   primaryAction?: React.ReactNode;
+  /**
+   * Whether the action row has Give Feedback. Turn it off when the screen shows it elsewhere.
+   */
+  showFeedbackButton?: boolean;
 }
 
 interface ChangesProps {
@@ -425,11 +429,21 @@ function Receipt({
   );
 }
 
-export const checkoutSuccessFeedbackOptions = {
+const checkoutSuccessFeedbackOptions = {
   formTitle: t('Give feedback'),
   messagePlaceholder: t('How can we make the checkout experience better for you?'),
   tags: {'feedback.source': 'checkout_success', 'feedback.owner': 'billing'},
 };
+
+export function CheckoutSuccessFeedbackButton({variant}: Pick<ButtonProps, 'variant'>) {
+  return (
+    <FeedbackButton
+      variant={variant}
+      feedbackOptions={checkoutSuccessFeedbackOptions}
+      size="md"
+    />
+  );
+}
 
 export function CheckoutSuccess({
   invoice,
@@ -437,6 +451,7 @@ export function CheckoutSuccess({
   nextQueryParams,
   previewData,
   primaryAction,
+  showFeedbackButton = true,
 }: CheckoutSuccessProps) {
   const organization = useOrganization();
 
@@ -542,11 +557,7 @@ export function CheckoutSuccess({
             >
               {t('Edit plan')}
             </LinkButton>
-            <FeedbackButton
-              variant="secondary"
-              feedbackOptions={checkoutSuccessFeedbackOptions}
-              size="md"
-            />
+            {showFeedbackButton && <CheckoutSuccessFeedbackButton variant="secondary" />}
           </Flex>
         </Stack>
       </Stack>
