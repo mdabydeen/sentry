@@ -42,6 +42,7 @@ import {
   getSingularCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
+import {viewSubscriptionButtonAnalytics} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
 export interface CheckoutSuccessProps {
@@ -547,6 +548,7 @@ export function CheckoutSuccess({
                 variant="primary"
                 aria-label={t('View your subscription')}
                 to={utils.getSubscriptionOverviewUrl(organization, nextQueryParams)}
+                {...viewSubscriptionButtonAnalytics('receipt')}
               >
                 {t('View your subscription')}
               </LinkButton>

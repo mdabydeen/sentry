@@ -15,8 +15,11 @@ import {registerOverride} from 'sentry/overrideRegistry';
 
 import {PreviewDataFixture} from 'getsentry/__fixtures__/previewData';
 import {_resetExposureTracking, useExperiment} from 'getsentry/overrides/useExperiment';
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 import {CheckoutSuccessExperiment} from './checkoutSuccessExperiment';
+
+jest.mock('getsentry/utils/trackGetsentryAnalytics');
 
 const EXPERIMENT = 'post-payment-setup-experiment';
 
@@ -84,6 +87,18 @@ describe('CheckoutSuccessExperiment', () => {
         })
       )
     );
+    await waitFor(() =>
+      expect(trackGetsentryAnalytics).toHaveBeenCalledWith(
+        'checkout_success.viewed',
+        expect.objectContaining({
+          is_eligible: true,
+          arm: 'control',
+          has_slack: false,
+          has_scm: false,
+        })
+      )
+    );
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
   });
 
   it('offers the setup page to the test arm and reports exposure', async () => {
@@ -104,6 +119,8 @@ describe('CheckoutSuccessExperiment', () => {
       screen.queryByRole('button', {name: 'View your subscription'})
     ).not.toBeInTheDocument();
 
+    await waitFor(() => expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1));
+
     await userEvent.click(getMoreOutOfPlan);
 
     expect(screen.getByRole('button', {name: 'Invite Teammates'})).toBeInTheDocument();
@@ -116,6 +133,38 @@ describe('CheckoutSuccessExperiment', () => {
     expect(exposureRequest).toHaveBeenCalledWith(
       exposureUrl,
       expect.objectContaining({data: {experimentName: EXPERIMENT, assignment: 'active'}})
+    );
+    expect(exposureRequest).toHaveBeenCalledTimes(1);
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
+    expect(trackGetsentryAnalytics).toHaveBeenCalledWith(
+      'checkout_success.viewed',
+      expect.objectContaining({
+        is_eligible: true,
+        arm: 'active',
+        is_immediate_charge: true,
+        plan: 'am3_team',
+        has_slack: false,
+        has_scm: false,
+      })
+    );
+  });
+
+  it('sends no arm for an org without an experiment assignment', async () => {
+    const unassignedOrganization = OrganizationFixture({features: [EXPERIMENT]});
+    render(
+      <CheckoutSuccessExperiment
+        invoice={InvoiceFixture()}
+        basePlan={teamPlan}
+        nextQueryParams={[]}
+        previousSubscription={freeSubscription}
+      />,
+      {organization: unassignedOrganization}
+    );
+
+    await waitFor(() => expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1));
+    expect(trackGetsentryAnalytics).toHaveBeenCalledWith(
+      'checkout_success.viewed',
+      expect.objectContaining({is_eligible: true, arm: undefined})
     );
   });
 
@@ -137,6 +186,14 @@ describe('CheckoutSuccessExperiment', () => {
       screen.queryByRole('button', {name: 'Get more out of Team'})
     ).not.toBeInTheDocument();
     expect(exposureRequest).not.toHaveBeenCalled();
+    expect(trackGetsentryAnalytics).toHaveBeenCalledWith('checkout_success.viewed', {
+      organization: testOrganization,
+      is_eligible: false,
+      is_immediate_charge: true,
+      plan: 'am3_team',
+      previous_plan: paidSubscription.plan,
+    });
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
   });
 
   it('leaves out an upgrade that was scheduled rather than charged now', async () => {

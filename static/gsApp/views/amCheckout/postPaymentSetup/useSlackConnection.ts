@@ -33,6 +33,8 @@ export function useSlackConnection() {
         integration.status === 'active' &&
         integration.organizationIntegrationStatus === 'active'
     ),
+    // Only a failed first load: a failed refetch keeps the cached data.
+    isError: integrationsQuery.isLoadingError,
     isPending: providersQuery.isPending || integrationsQuery.isPending,
     refetchConnection: integrationsQuery.refetch,
   };
