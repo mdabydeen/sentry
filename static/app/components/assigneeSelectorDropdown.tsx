@@ -32,10 +32,12 @@ import type {Team} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {buildTeamId} from 'sentry/utils';
 import {useNewIssuePriorityAndAssigneeUI} from 'sentry/utils/useNewIssuePriorityAndAssigneeUI';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 
 import {TeamBadge} from './idBadge/teamBadge';
 import {UserBadge} from './idBadge/userBadge';
+import {trackInviteCtaViewed} from './modals/inviteMembersModal/inviteCtaViewTracker';
 import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
@@ -291,6 +293,7 @@ export function AssigneeSelectorDropdown({
 }: AssigneeSelectorDropdownProps) {
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
   const sessionUser = useUser();
+  const organization = useOrganization({allowNull: true});
 
   const currentMemberList = memberList ?? [];
 
@@ -635,6 +638,11 @@ export function AssigneeSelectorDropdown({
             : ''
         }
         menuTitle={t('Assignee')}
+        onOpenChange={isOpen => {
+          if (isOpen) {
+            trackInviteCtaViewed(organization, 'assignee_selector');
+          }
+        }}
         size="sm"
         onChange={handleSelect}
         options={makeAllOptions()}
