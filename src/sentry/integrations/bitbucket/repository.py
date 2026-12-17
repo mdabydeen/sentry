@@ -28,9 +28,6 @@ from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.locks import locks
-from sentry.models.apitoken import generate_token
-from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -57,10 +54,6 @@ WEBHOOK_NAME = "sentry-bitbucket-repo-hook"
 WEBHOOK_EVENTS = ["repo:push", "pullrequest:fulfilled"]
 
 
-def _is_forge(installation: BitbucketIntegration) -> bool:
-    return installation.model.metadata.get("forge") is not None
-
-
 class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegration"]):
     name = "Bitbucket"
     repo_provider = IntegrationProviderSlug.BITBUCKET.value
@@ -83,24 +76,6 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         config["name"] = scm_repo["full_name"]
         return config
 
-    def get_webhook_secret(self, organization: Organization) -> str:
-        # TODO(LB): Revisit whether Integrations V3 should be using OrganizationOption for storage
-        lock = locks.get(
-            f"bitbucket:webhook-secret:{organization.id}",
-            duration=60,
-            name="bitbucket_webhook_secret",
-        )
-        with lock.acquire():
-            secret: str | None = OrganizationOption.objects.get_value(
-                organization=organization, key="bitbucket:webhook_secret"
-            )
-            if secret is None:
-                secret = generate_token()
-                OrganizationOption.objects.set_value(
-                    organization=organization, key="bitbucket:webhook_secret", value=secret
-                )
-        return secret
-
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
     ) -> RepositoryConfig:
@@ -116,7 +91,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if repo.config.get("webhook_id"):
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
-        if _is_forge(installation):
+        if installation.is_forge:
             # Forge delivers pushes through the app's trigger, and its token can't
             # manage webhooks.
             return
@@ -181,7 +156,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if not webhook_id:
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
-        if _is_forge(installation):
+        if installation.is_forge:
             return
         try:
             self._delete_webhook(repo, installation.model.id, webhook_id)
