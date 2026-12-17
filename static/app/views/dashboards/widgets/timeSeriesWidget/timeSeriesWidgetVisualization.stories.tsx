@@ -980,6 +980,11 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         <Heading as="h3" size="md">
           Multiple lines, five low-confidence intervals
         </Heading>
+        <p>
+          When several lines share the chart, the columns alone don't say which line is
+          low, so each line is also drawn thicker and darker (lighter in the dark theme)
+          where it has low confidence data.
+        </p>
         <LargeWidget>
           <TimeSeriesWidgetVisualization
             showConfidence

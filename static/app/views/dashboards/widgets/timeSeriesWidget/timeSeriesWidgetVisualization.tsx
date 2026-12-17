@@ -81,6 +81,7 @@ import {
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas, lowConfidenceAreaColors} from './plottables/hatchAreas';
+import {Line} from './plottables/line';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
 import {YAxisOffsets} from './plottables/yAxisOffsets';
 import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
@@ -782,6 +783,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const thresholdMaxOffset = 10;
 
+  // A line alone keeps its full color, since the columns behind it already
+  // mark its low confidence stretches. Several lines need their own marks, to
+  // tell which of them is low
+  const lowConfidenceStretches =
+    props.showConfidence &&
+    props.plottables.filter(plottable => plottable instanceof Line).length > 1;
+
   const lowConfidenceAreas = props.showConfidence
     ? new HatchAreas(
         mergeTimeRanges(
@@ -861,6 +869,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes: props.showConfidence,
+      lowConfidenceStretches,
       yAxisOffsets: areaYAxisOffsets,
     });
 
