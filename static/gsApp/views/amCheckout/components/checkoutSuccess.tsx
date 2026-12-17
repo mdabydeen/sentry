@@ -44,11 +44,15 @@ import {
 } from 'getsentry/utils/dataCategory';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
-interface CheckoutSuccessProps {
+export interface CheckoutSuccessProps {
   nextQueryParams: string[];
   basePlan?: Plan;
   invoice?: Invoice;
   previewData?: PreviewData;
+  /**
+   * The screen's main action. Defaults to a link to the subscription overview.
+   */
+  primaryAction?: React.ReactNode;
 }
 
 interface ChangesProps {
@@ -432,10 +436,9 @@ export function CheckoutSuccess({
   basePlan,
   nextQueryParams,
   previewData,
+  primaryAction,
 }: CheckoutSuccessProps) {
   const organization = useOrganization();
-  const viewSubscriptionQueryParams =
-    nextQueryParams.length > 0 ? `?${nextQueryParams.join('&')}` : '';
 
   const isImmediateCharge = !!invoice; // if they paid for something now, the changes are effective immediately
   const data = isImmediateCharge ? invoice : previewData;
@@ -524,13 +527,15 @@ export function CheckoutSuccess({
             width={{zero: '100%', md: 'auto'}}
             direction={{zero: 'column', md: 'row'}}
           >
-            <LinkButton
-              variant="primary"
-              aria-label={t('View your subscription')}
-              to={`/settings/${organization.slug}/billing/overview/${viewSubscriptionQueryParams}`}
-            >
-              {t('View your subscription')}
-            </LinkButton>
+            {primaryAction ?? (
+              <LinkButton
+                variant="primary"
+                aria-label={t('View your subscription')}
+                to={utils.getSubscriptionOverviewUrl(organization, nextQueryParams)}
+              >
+                {t('View your subscription')}
+              </LinkButton>
+            )}
             <LinkButton
               aria-label={t('Edit plan')}
               href={`/checkout/${organization.slug}/?referrer=checkout_success`}
