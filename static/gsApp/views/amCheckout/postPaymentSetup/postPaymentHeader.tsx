@@ -7,7 +7,7 @@ export const SETUP_PAGE_WIDTH = '1092px';
 
 // The height of a button, so the mark stays put whether or not there is an action.
 const HEADER_HEIGHT = '36px';
-const HEADER_TOP_SPACE = '64px';
+const HEADER_TOP_SPACE = '48px';
 
 interface PostPaymentHeaderProps {
   action?: React.ReactNode;
