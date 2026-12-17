@@ -1,8 +1,9 @@
 import {useState} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {t} from 'sentry/locale';
 import {useExperiment} from 'sentry/utils/useExperiment';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -11,6 +12,7 @@ import type {Subscription} from 'getsentry/types';
 import {isFirstPaidUpgrade} from 'getsentry/utils/billing';
 import {
   CheckoutSuccess,
+  checkoutSuccessFeedbackOptions,
   type CheckoutSuccessProps,
 } from 'getsentry/views/amCheckout/components/checkoutSuccess';
 import {
@@ -59,12 +61,18 @@ export function CheckoutSuccessExperiment({
         header={
           <PostPaymentHeader
             action={
-              <LinkButton
-                variant="transparent"
-                to={getSubscriptionOverviewUrl(organization, nextQueryParams)}
-              >
-                {t('View your subscription')}
-              </LinkButton>
+              <Flex gap="sm">
+                <FeedbackButton
+                  size="md"
+                  feedbackOptions={checkoutSuccessFeedbackOptions}
+                />
+                <LinkButton
+                  variant="transparent"
+                  to={getSubscriptionOverviewUrl(organization, nextQueryParams)}
+                >
+                  {t('View your subscription')}
+                </LinkButton>
+              </Flex>
             }
           />
         }
