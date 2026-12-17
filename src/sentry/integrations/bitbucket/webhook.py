@@ -265,6 +265,15 @@ class BitbucketWebhookEndpoint(Endpoint):
         if integration is None:
             raise Http404()
 
+        # The repository moved to the Forge app, whose push events replace the webhooks
+        # the Connect app created. One may still fire until it's deleted.
+        if integration.metadata.get("forge") is not None:
+            logger.info(
+                "integrations:bitbucket.webhook.moved_to_forge",
+                extra={"organization_id": organization.id, "integration_id": integration.id},
+            )
+            return HttpResponse(status=204)
+
         if "webhook_secret" in integration.metadata:
             secret = integration.metadata["webhook_secret"]
             try:

@@ -6,7 +6,10 @@ UUID in its metadata, which is how the two are matched.
 
 Each organization moves on its own. Its link to the Connect integration is pointed at
 the Forge integration in place, so it keeps its ID and config, then the organization's
-repositories, code mappings, external actors and external issues are moved in its cell.
+repositories, code mappings, external actors and external issues are moved in its cell,
+and the repository webhooks the Connect app created for it are deleted. Once no
+organization is linked to the Connect integration, the Connect app is uninstalled from
+the workspace.
 """
 
 from __future__ import annotations
@@ -15,13 +18,16 @@ import logging
 from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
+from urllib.parse import quote
 
 from django.db import IntegrityError, router, transaction
+from django.db.models import Exists
 from django.utils import timezone
 
 from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.integrations.bitbucket.client import BitbucketApiClient, BitbucketConnectAuth
 from sentry.integrations.bitbucket.forge.invocation import braced_uuid
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -29,6 +35,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository import repository_service
 from sentry.integrations.services.repository.model import RepointIntegrationOp
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
@@ -41,6 +48,10 @@ LINKED_STATUSES = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
 # Set in a Forge integration's debug data once the moves of the organizations linked
 # through Connect are queued.
 CONNECT_MOVES_QUEUED_KEY = "connect_moves_queued"
+REPOSITORY_PROVIDER = f"integrations:{PROVIDER}"
+# Set in a Forge integration's debug data: Connect integrations of the workspace that
+# no organization uses anymore, whose app is being uninstalled.
+CONNECT_TO_RETIRE_KEY = "connect_integrations_to_retire"
 DELETING_STATUSES = (ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
 
 
@@ -253,21 +264,22 @@ def move_org_integration_to_forge(
     return _record(MoveOutcome.MOVED)
 
 
-def finish_move_to_forge(org_integration_id: int) -> bool:
+def finish_move_to_forge(org_integration_id: int) -> tuple[int, int] | None:
     """Moves the organization's cell data to the integration its link now points at.
 
-    Returns whether there was a move to finish. Safe to run again: the cell update
+    Returns the IDs of the Connect integration it moved from and of the integration it
+    moved to, or None when there was no move to finish. Safe to run again: the cell update
     changes nothing the second time, and the link's marker is only cleared once it
     has succeeded.
     """
     org_integration = OrganizationIntegration.objects.get_or_none(id=org_integration_id)
     if org_integration is None:
-        return False
+        return None
     connect_integration_id = org_integration.config.get(MOVED_FROM_INTEGRATION_KEY)
     # Runs while moves are paused too: the link has already moved, so the
     # organization's data has to follow.
     if not isinstance(connect_integration_id, int):
-        return False
+        return None
 
     result = repository_service.repoint_organization_integration_data(
         organization_id=org_integration.organization_id,
@@ -286,7 +298,11 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
             },
         )
         metrics.incr("bitbucket.forge.move.refused_by_cell")
-        return False
+        return None
+
+    delete_connect_repository_webhooks(
+        org_integration.organization_id, connect_integration_id, org_integration.integration_id
+    )
 
     config = {
         key: value
@@ -319,6 +335,139 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
         },
     )
     metrics.incr("bitbucket.forge.move.finished")
+    return connect_integration_id, org_integration.integration_id
+
+
+def delete_connect_repository_webhooks(
+    organization_id: int, connect_integration_id: int, forge_integration_id: int
+) -> None:
+    """Deletes the webhooks the Connect app created on the organization's repositories,
+    which have moved to the Forge integration. Pushes reach the Forge app through its
+    own events.
+
+    Raises ApiError when Bitbucket fails, for the caller to retry. A webhook that is
+    already gone counts as deleted.
+    """
+    connect_integration = Integration.objects.get_or_none(id=connect_integration_id)
+    shared_secret = (
+        connect_integration.metadata.get("shared_secret") if connect_integration else None
+    )
+    # Once the Connect app is uninstalled, by the customer or once every organization
+    # moved off it, Bitbucket rejects its credentials and the webhooks can't be deleted.
+    client = (
+        BitbucketApiClient(BitbucketConnectAuth.for_integration(connect_integration))
+        if connect_integration is not None
+        and connect_integration.status == ObjectStatus.ACTIVE
+        and shared_secret
+        else None
+    )
+    repositories = repository_service.get_repositories(
+        organization_id=organization_id,
+        integration_id=forge_integration_id,
+        providers=[REPOSITORY_PROVIDER],
+    )
+    for repository in repositories:
+        webhook_id = repository.config.get("webhook_id")
+        name = repository.config.get("name")
+        if not webhook_id:
+            continue
+        if client is not None and name:
+            try:
+                client.delete(f"/2.0/repositories/{name}/hooks/{quote(webhook_id, safe='')}")
+            except ApiError as e:
+                # Already deleted.
+                if e.code != 404:
+                    raise
+        repository_service.update_repository_config(
+            organization_id=organization_id,
+            id=repository.id,
+            config_updates={},
+            config_deletions=["webhook_id"],
+            expected_config={"webhook_id": webhook_id},
+        )
+        metrics.incr("bitbucket.forge.move.webhook_deleted")
+
+
+def find_connect_integrations_to_retire(forge_integration: Integration) -> list[int]:
+    """Connect integrations organizations moved off but whose app is still installed."""
+    pending = (forge_integration.debug_data or {}).get(CONNECT_TO_RETIRE_KEY) or []
+    return [integration_id for integration_id in pending if isinstance(integration_id, int)]
+
+
+def _set_connect_to_retire(
+    forge_integration_id: int, connect_integration_id: int, add: bool
+) -> None:
+    def change(debug_data: dict[str, Any]) -> dict[str, Any]:
+        pending = [
+            integration_id
+            for integration_id in debug_data.get(CONNECT_TO_RETIRE_KEY) or []
+            if integration_id != connect_integration_id
+        ]
+        if add:
+            pending.append(connect_integration_id)
+        if pending:
+            debug_data[CONNECT_TO_RETIRE_KEY] = pending
+        else:
+            debug_data.pop(CONNECT_TO_RETIRE_KEY, None)
+        return debug_data
+
+    update_debug_data(forge_integration_id, change)
+
+
+def retire_connect_integration(connect_integration_id: int, forge_integration_id: int) -> bool:
+    """Uninstalls the Connect app from the workspace once no organization uses it.
+
+    The Connect integration is disabled first, only if no organization is linked to it,
+    so nothing can link it while it's uninstalled. Until Bitbucket confirms, it stays
+    queued on the Forge integration for the hourly sync to retry.
+
+    Returns whether it was uninstalled. Raises ApiError when Bitbucket fails.
+    """
+    if not is_migration_enabled():
+        return False
+    integration = Integration.objects.get_or_none(id=connect_integration_id, provider=PROVIDER)
+    if (
+        integration is None
+        or integration.metadata.get("forge") is not None
+        or not integration.metadata.get("shared_secret")
+        or integration.status not in (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
+    ):
+        _set_connect_to_retire(forge_integration_id, connect_integration_id, add=False)
+        return False
+
+    # Any link, including one being removed, keeps it.
+    linked = OrganizationIntegration.objects.filter(integration_id=integration.id)
+    disabled = (
+        Integration.objects.filter(id=integration.id, status=ObjectStatus.ACTIVE)
+        .exclude(Exists(linked))
+        .update(status=ObjectStatus.DISABLED, date_updated=timezone.now())
+    )
+    if not disabled and (integration.status != ObjectStatus.DISABLED or linked.exists()):
+        # Still in use. A later move queues it again.
+        _set_connect_to_retire(forge_integration_id, connect_integration_id, add=False)
+        return False
+    _set_connect_to_retire(forge_integration_id, connect_integration_id, add=True)
+
+    try:
+        # Deletes the installation the JWT identifies. Bitbucket then calls the
+        # uninstalled hook, which finds the integration already disabled.
+        BitbucketApiClient(BitbucketConnectAuth.for_integration(integration)).delete("/2.0/addon")
+    except ApiError as e:
+        if e.code == 401:
+            # Bitbucket no longer knows the installation the JWT names: most likely the
+            # customer uninstalled the Connect app already. Retrying can't change that.
+            logger.warning(
+                "bitbucket.forge.move.connect_uninstall_unauthorized",
+                extra={"integration_id": integration.id},
+            )
+            metrics.incr("bitbucket.forge.move.connect_uninstall_unauthorized")
+        elif e.code != 404:
+            raise
+    _set_connect_to_retire(forge_integration_id, connect_integration_id, add=False)
+    logger.info(
+        "bitbucket.forge.move.connect_uninstalled", extra={"integration_id": integration.id}
+    )
+    metrics.incr("bitbucket.forge.move.connect_uninstalled")
     return True
 
 

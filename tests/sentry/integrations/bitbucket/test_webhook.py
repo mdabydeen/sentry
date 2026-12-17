@@ -194,6 +194,23 @@ class PushEventWebhookTest(WebhookBaseTest):
 
         assert not Commit.objects.filter(organization_id=self.organization_id).exists()
 
+    def test_repository_moved_to_forge_not_processed(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(metadata={"forge": {"installation_id": "abc"}})
+        self.create_repository(integration_id=self.integration.id)
+
+        response = self.get_response(
+            self.organization_id,
+            raw_data=PUSH_EVENT_EXAMPLE,
+            extra_headers=dict(
+                HTTP_X_EVENT_KEY="repo:push",
+                REMOTE_ADDR=BITBUCKET_IP,
+            ),
+        )
+
+        assert response.status_code == 204
+        assert not Commit.objects.filter(organization_id=self.organization_id).exists()
+
     def test_missing_integration_not_processed(self) -> None:
         integration_id = self.integration.id
         self.create_repository(integration_id=integration_id)
