@@ -1,11 +1,9 @@
 import inviteTeammatesIllustration from 'sentry-images/checkout/invite-teammates.png';
 
-import {Button} from '@sentry/scraps/button';
-
 import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
 
-import {SetupTaskCard, SetupTaskIllustration} from './setupTaskCard';
+import {SetupTaskButton, SetupTaskCard, SetupTaskIllustration} from './setupTaskCard';
 
 const ILLUSTRATION_PLACEMENT = {
   width: '434px',
@@ -28,6 +26,7 @@ export function InviteTeammatesTask({
 }: InviteTeammatesTaskProps) {
   return (
     <SetupTaskCard
+      task="invite"
       illustration={
         <SetupTaskIllustration
           src={inviteTeammatesIllustration}
@@ -39,14 +38,15 @@ export function InviteTeammatesTask({
       )}
       learnMoreUrl="https://docs.sentry.io/organization/membership/"
     >
-      <Button
-        variant={isPrimary ? 'primary' : 'secondary'}
+      <SetupTaskButton
+        isPrimary={isPrimary}
+        isDone={hasInvited}
         onClick={() =>
           openInviteMembersModal({source: 'post_payment_setup', onInvitesSent})
         }
       >
         {hasInvited ? t('Add another teammate') : t('Invite Teammates')}
-      </Button>
+      </SetupTaskButton>
     </SetupTaskCard>
   );
 }

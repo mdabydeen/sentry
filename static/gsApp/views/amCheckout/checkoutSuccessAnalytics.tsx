@@ -1,6 +1,7 @@
 import {useEffect, useRef} from 'react';
 
 import {canInvite} from 'sentry/components/modals/inviteMembersModal/useInviteModal';
+import type {Organization} from 'sentry/types/organization';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -9,6 +10,7 @@ import {
   trackGetsentryAnalytics,
   type GetsentryEventParameters,
 } from 'getsentry/utils/trackGetsentryAnalytics';
+import type {SetupTaskKey} from 'getsentry/views/amCheckout/postPaymentSetup/setupTasks';
 import {useSetupTaskState} from 'getsentry/views/amCheckout/postPaymentSetup/useSetupTaskState';
 
 type CheckoutSuccessViewedParams = GetsentryEventParameters['checkout_success.viewed'];
@@ -25,6 +27,26 @@ export const exploreSentryButtonAnalytics = {
   analyticsEventKey: 'checkout_success.explore_sentry_clicked',
   analyticsEventName: 'Checkout Success: Explore Sentry Clicked',
 };
+
+export function setupTaskButtonAnalytics({
+  isDone,
+  isPrimary,
+  task,
+}: {
+  isDone: boolean;
+  isPrimary: boolean;
+  task: SetupTaskKey;
+}) {
+  return {
+    analyticsEventKey: 'post_payment_setup.card_clicked',
+    analyticsEventName: 'Post Payment Setup: Card Clicked',
+    analyticsParams: {task, is_primary: isPrimary, card_state: isDone ? 'done' : 'todo'},
+  };
+}
+
+export function trackSetupTaskLearnMore(organization: Organization, task: SetupTaskKey) {
+  trackGetsentryAnalytics('post_payment_setup.learn_more_clicked', {organization, task});
+}
 
 interface CheckoutSuccessViewTrackerProps {
   isEligible: boolean;

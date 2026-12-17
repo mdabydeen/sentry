@@ -1,15 +1,16 @@
 import connectSlackIllustration from 'sentry-images/checkout/connect-slack.png';
 
 import {t} from 'sentry/locale';
+import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
 import {
   canManageIntegrations,
   getIntegrationFeatureGate,
 } from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {AddIntegrationButton} from 'sentry/views/settings/organizationIntegrations/addIntegrationButton';
 
 import {NoIntegrationAccessButton} from './noIntegrationAccessButton';
 import {
+  SetupTaskButton,
   SetupTaskCard,
   SetupTaskConnected,
   SetupTaskIllustration,
@@ -31,6 +32,7 @@ interface ConnectSlackTaskProps {
 export function ConnectSlackTask({isPrimary}: ConnectSlackTaskProps) {
   return (
     <SetupTaskCard
+      task="slack"
       illustration={
         <SetupTaskIllustration
           src={connectSlackIllustration}
@@ -50,6 +52,7 @@ export function ConnectSlackTask({isPrimary}: ConnectSlackTaskProps) {
 function ConnectSlackAction({isPrimary}: ConnectSlackTaskProps) {
   const organization = useOrganization();
   const {provider, isConnected, isPending, refetchConnection} = useSlackConnection();
+  const {startFlow} = useAddIntegration();
   const label = t('Connect Slack');
 
   if (isPending) {
@@ -73,18 +76,22 @@ function ConnectSlackAction({isPrimary}: ConnectSlackTaskProps) {
       features={provider.metadata.features}
     >
       {({disabled, disabledReason}) => (
-        <AddIntegrationButton
-          provider={provider}
-          organization={organization}
-          onAddIntegration={() => refetchConnection()}
-          analyticsParams={{view: 'post_payment_setup', already_installed: false}}
-          suppressSuccessMessage
-          variant={isPrimary ? 'primary' : 'secondary'}
-          disabled={disabled}
+        <SetupTaskButton
+          isPrimary={isPrimary}
+          disabled={disabled || !provider.canAdd}
           tooltipProps={disabled ? {title: disabledReason} : undefined}
-          buttonText={label}
-          aria-label={label}
-        />
+          onClick={() =>
+            startFlow({
+              provider,
+              organization,
+              onInstall: () => refetchConnection(),
+              analyticsParams: {view: 'post_payment_setup', already_installed: false},
+              suppressSuccessMessage: true,
+            })
+          }
+        >
+          {label}
+        </SetupTaskButton>
       )}
     </IntegrationFeatures>
   );

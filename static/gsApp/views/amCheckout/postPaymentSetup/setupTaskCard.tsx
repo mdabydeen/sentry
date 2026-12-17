@@ -1,7 +1,9 @@
+import {createContext, useContext} from 'react';
 import styled from '@emotion/styled';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {motion} from 'motion/react';
 
+import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -9,7 +11,15 @@ import {Text} from '@sentry/scraps/text';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {ONBOARDING_ENTER} from 'sentry/views/onboarding/animations';
+
+import {
+  setupTaskButtonAnalytics,
+  trackSetupTaskLearnMore,
+} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
+
+import type {SetupTaskKey} from './setupTasks';
 
 // The design draws cards 386px wide. They are shown smaller, and their art with them.
 const CARD_SCALE = 0.88;
@@ -33,14 +43,20 @@ interface SetupTaskCardProps {
   description: string;
   illustration: React.ReactNode;
   learnMoreUrl: string;
+  task: SetupTaskKey;
 }
+
+const SetupTaskContext = createContext<SetupTaskKey | null>(null);
 
 export function SetupTaskCard({
   children,
   description,
   illustration,
   learnMoreUrl,
+  task,
 }: SetupTaskCardProps) {
+  const organization = useOrganization();
+
   return (
     <MotionStack
       width={CARD_WIDTH}
@@ -60,10 +76,15 @@ export function SetupTaskCard({
           <Container height={COPY_TOP_GAP} flexShrink={0} />
           <Text size="lg" density="comfortable">
             {description}{' '}
-            <ExternalLink href={learnMoreUrl}>{t('Learn more')}</ExternalLink>
+            <ExternalLink
+              href={learnMoreUrl}
+              onClick={() => trackSetupTaskLearnMore(organization, task)}
+            >
+              {t('Learn more')}
+            </ExternalLink>
           </Text>
         </Stack>
-        {children}
+        <SetupTaskContext value={task}>{children}</SetupTaskContext>
       </Stack>
     </MotionStack>
   );
@@ -110,6 +131,43 @@ const ScaledLayer = styled(Container)`
   transform: scale(${CARD_SCALE});
   transform-origin: top left;
 `;
+
+interface SetupTaskButtonProps extends Pick<
+  ButtonProps,
+  'disabled' | 'onClick' | 'tooltipProps'
+> {
+  children: string;
+  isPrimary: boolean;
+  /**
+   * Whether the task was already done when clicked, as when inviting another teammate.
+   */
+  isDone?: boolean;
+}
+
+/**
+ * A card's action. It sends the card click event for the card it is in.
+ */
+export function SetupTaskButton({
+  children,
+  isDone = false,
+  isPrimary,
+  ...buttonProps
+}: SetupTaskButtonProps) {
+  const task = useContext(SetupTaskContext);
+  if (task === null) {
+    throw new Error('SetupTaskButton must be rendered inside a SetupTaskCard');
+  }
+
+  return (
+    <Button
+      variant={isPrimary ? 'primary' : 'secondary'}
+      {...buttonProps}
+      {...setupTaskButtonAnalytics({task, isPrimary, isDone})}
+    >
+      {children}
+    </Button>
+  );
+}
 
 export function SetupTaskPending() {
   return <Placeholder height={TASK_ACTION_HEIGHT} />;

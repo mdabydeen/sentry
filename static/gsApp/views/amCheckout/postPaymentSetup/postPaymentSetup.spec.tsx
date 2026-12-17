@@ -9,10 +9,15 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
 import {GlobalModal} from '@sentry/scraps/modal';
+import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
 
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
+
 import {PostPaymentSetup} from './postPaymentSetup';
+
+jest.mock('getsentry/utils/trackGetsentryAnalytics');
 
 describe('PostPaymentSetup', () => {
   const organization = OrganizationFixture({access: ['org:integrations']});
@@ -113,6 +118,39 @@ describe('PostPaymentSetup', () => {
     expect(await screen.findByRole('button', {name: 'Connect code'})).toHaveAttribute(
       'aria-disabled',
       'true'
+    );
+  });
+
+  it('sends one click event when a card action is clicked', async () => {
+    const trackClick = jest.fn();
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetup />
+      </TrackingContextProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect code'}));
+
+    const cardClicks = trackClick.mock.calls.filter(
+      ([props]) => props.analyticsEventKey === 'post_payment_setup.card_clicked'
+    );
+    expect(cardClicks).toHaveLength(1);
+    expect(cardClicks[0]![0].analyticsParams).toEqual(
+      expect.objectContaining({task: 'code', is_primary: false, card_state: 'todo'})
+    );
+  });
+
+  it("sends one event when a card's Learn more is clicked", async () => {
+    render(<PostPaymentSetup />, {organization});
+
+    const learnMoreLinks = await screen.findAllByRole('link', {name: 'Learn more'});
+    await userEvent.click(learnMoreLinks[1]!);
+
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
+    expect(trackGetsentryAnalytics).toHaveBeenCalledWith(
+      'post_payment_setup.learn_more_clicked',
+      {organization, task: 'slack'}
     );
   });
 });

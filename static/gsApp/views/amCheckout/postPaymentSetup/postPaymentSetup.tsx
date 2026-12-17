@@ -10,9 +10,8 @@ import {ConnectSlackTask} from './connectSlackTask';
 import {InviteTeammatesTask} from './inviteTeammatesTask';
 import {SETUP_PAGE_WIDTH} from './postPaymentHeader';
 import {scaledFromDesign} from './setupTaskCard';
+import {SETUP_TASK_ORDER} from './setupTasks';
 import {useSetupTaskState} from './useSetupTaskState';
-
-const TASK_ORDER = ['invite', 'slack', 'code'] as const;
 
 const SIDE_CARD_OFFSET = scaledFromDesign(59);
 const MIDDLE_CARD_OFFSET = '0px';
@@ -28,7 +27,7 @@ export function PostPaymentSetup() {
     slack: hasSlack === true,
     code: hasCodeHost === true,
   };
-  const nextTask = TASK_ORDER.find(task => !isTaskDone[task]);
+  const nextTask = SETUP_TASK_ORDER.find(task => !isTaskDone[task]);
 
   return (
     <Flex width="100%" justify="center" padding="0 2xl 2xl">
