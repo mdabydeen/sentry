@@ -3,15 +3,17 @@ import {motion} from 'motion/react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
+import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
 import {ONBOARDING_STAGGER} from 'sentry/views/onboarding/animations';
 
+import {ConnectCodeTask} from './connectCodeTask';
 import {ConnectSlackTask} from './connectSlackTask';
 import {InviteTeammatesTask} from './inviteTeammatesTask';
 import {SETUP_PAGE_WIDTH} from './postPaymentHeader';
 import {scaledFromDesign} from './setupTaskCard';
 import {useSlackConnection} from './useSlackConnection';
 
-const TASK_ORDER = ['invite', 'slack'] as const;
+const TASK_ORDER = ['invite', 'slack', 'code'] as const;
 
 const SIDE_CARD_OFFSET = scaledFromDesign(59);
 const MIDDLE_CARD_OFFSET = '0px';
@@ -21,8 +23,13 @@ const STACKED_CARD_OFFSET = '140px';
 export function PostPaymentSetup() {
   const [hasInvited, setHasInvited] = useState(false);
   const {isConnected: isSlackConnected} = useSlackConnection();
+  const {activeIntegrationExisting: connectedCodeHost} = useScmProviders();
 
-  const isTaskDone = {invite: hasInvited, slack: isSlackConnected};
+  const isTaskDone = {
+    invite: hasInvited,
+    slack: isSlackConnected,
+    code: connectedCodeHost !== null,
+  };
   const nextTask = TASK_ORDER.find(task => !isTaskDone[task]);
 
   return (
@@ -44,6 +51,9 @@ export function PostPaymentSetup() {
         </SetupTaskSlot>
         <SetupTaskSlot sideBySideOffset={MIDDLE_CARD_OFFSET}>
           <ConnectSlackTask isPrimary={nextTask === 'slack'} />
+        </SetupTaskSlot>
+        <SetupTaskSlot sideBySideOffset={SIDE_CARD_OFFSET}>
+          <ConnectCodeTask isPrimary={nextTask === 'code'} />
         </SetupTaskSlot>
       </MotionFlex>
     </Flex>

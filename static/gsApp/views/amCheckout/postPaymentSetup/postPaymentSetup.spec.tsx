@@ -1,8 +1,14 @@
+import {Fragment} from 'react';
+import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
+import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {Button} from '@sentry/scraps/button';
+import {GlobalModal} from '@sentry/scraps/modal';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
 
@@ -16,25 +22,37 @@ describe('PostPaymentSetup', () => {
     name: 'Slack',
   });
   const slackIntegration = OrganizationIntegrationsFixture();
+  const githubIntegration = GitHubIntegrationFixture();
+  const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
 
-  function mockInstalledIntegrations(integrations: unknown[]) {
+  function mockSlackIntegrations(integrations: unknown[]) {
     MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/integrations/`,
+      url: integrationsUrl,
       body: integrations,
+      match: [MockApiClient.matchQuery({providerKey: 'slack'})],
+    });
+  }
+
+  function mockCodeIntegrations(integrations: unknown[]) {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: integrations,
+      match: [MockApiClient.matchQuery({integrationType: 'source_code_management'})],
     });
   }
 
   beforeEach(() => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/config/integrations/`,
-      body: {providers: [slackProvider]},
+      body: {providers: [slackProvider, GitHubIntegrationProviderFixture()]},
     });
+    mockSlackIntegrations([]);
+    mockCodeIntegrations([]);
   });
 
   it('connects Slack from its card', async () => {
-    mockInstalledIntegrations([]);
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(({onComplete}) => {
-      mockInstalledIntegrations([slackIntegration]);
+      mockSlackIntegrations([slackIntegration]);
       onComplete?.(slackIntegration as never);
     });
     render(<PostPaymentSetup />, {organization});
@@ -45,18 +63,54 @@ describe('PostPaymentSetup', () => {
     expect(screen.queryByRole('button', {name: 'Connect Slack'})).not.toBeInTheDocument();
   });
 
-  it('shows Slack as connected when it already is', async () => {
-    mockInstalledIntegrations([slackIntegration]);
+  it('connects a code host from its card', async () => {
+    jest
+      .spyOn(pipelineModal, 'PipelineModal')
+      .mockImplementation(({onComplete, closeModal}) => (
+        <Button
+          onClick={() => {
+            mockCodeIntegrations([githubIntegration]);
+            onComplete?.(githubIntegration as never);
+            closeModal();
+          }}
+        >
+          Finish install
+        </Button>
+      ));
+    // One tree, so the modal and the page share a query client as they do in the app.
+    render(
+      <Fragment>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </Fragment>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect code'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Add GitHub'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+
+    expect(await screen.findByText('Connected to GitHub')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add GitHub'})).not.toBeInTheDocument();
+  });
+
+  it('shows what is already connected', async () => {
+    mockSlackIntegrations([slackIntegration]);
+    mockCodeIntegrations([githubIntegration]);
     render(<PostPaymentSetup />, {organization});
 
     expect(await screen.findByText('Connected to Slack')).toBeInTheDocument();
+    expect(await screen.findByText('Connected to GitHub')).toBeInTheDocument();
   });
 
-  it('does not let a user without integration access connect Slack', async () => {
-    mockInstalledIntegrations([]);
+  it('does not let a user without integration access connect anything', async () => {
     render(<PostPaymentSetup />, {organization: OrganizationFixture({access: []})});
 
     expect(await screen.findByRole('button', {name: 'Connect Slack'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(await screen.findByRole('button', {name: 'Connect code'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
