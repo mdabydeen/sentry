@@ -65,9 +65,6 @@ export class Line extends ContinuousTimeSeries implements Plottable {
         createLineSeries({
           ...commonOptions,
           ...STYLE_OPTIONS[style],
-          ...(markStretches && {
-            lineStyle: {...STYLE_OPTIONS[style].lineStyle, width: LINE_WIDTH},
-          }),
           data: scaleTimeSeriesData(timeSeries, plottingOptions.unit).values.map(item =>
             this.toDataPoint(item, segmentBy)
           ),
@@ -155,11 +152,9 @@ const STYLE_OPTIONS: Record<TimeSeriesDisplayStyle, Partial<LineSeriesOption>> =
 };
 
 /**
- * A line's width when its low confidence stretches are marked. Thinner than
- * ECharts' default of 2, so the stretches stand out by their width
+ * Wider than ECharts' default line width of 2, so the stretches stand out by
+ * their width as well as their color
  */
-const LINE_WIDTH = 1.5;
-
-const LOW_CONFIDENCE_LINE_WIDTH = 2;
+const LOW_CONFIDENCE_LINE_WIDTH = 2.5;
 
 const LOW_CONFIDENCE_STRETCH_Z2 = 11;

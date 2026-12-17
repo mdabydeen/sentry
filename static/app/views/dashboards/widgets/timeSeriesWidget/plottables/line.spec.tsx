@@ -166,35 +166,13 @@ describe('Line', () => {
               [150, 25],
             ],
           },
-          style: expect.objectContaining({fill: 'none', stroke: '#5B47A7', lineWidth: 2}),
+          style: expect.objectContaining({
+            fill: 'none',
+            stroke: '#5549A9',
+            lineWidth: 2.5,
+          }),
         })
       );
-    });
-
-    it('thins the line, so the stretches stand out by their width', () => {
-      const series = lineSeries(new Line(lowTimeSeries), stretchOptions);
-
-      expect(series.map(s => s.lineStyle?.width)).toEqual([1.5]);
-    });
-
-    it('keeps the incomplete style of a thinned line', () => {
-      const series = lineSeries(
-        new Line(
-          TimeSeriesFixture({
-            values: [
-              {timestamp: 0, value: 10},
-              {timestamp: 100, value: 20, incomplete: true},
-            ],
-            meta,
-          })
-        ),
-        stretchOptions
-      );
-
-      expect(series.map(s => s.lineStyle)).toEqual([
-        {width: 1.5},
-        {type: 'dotted', width: 1.5},
-      ]);
     });
 
     it('stops stretches at missing values, where ECharts leaves a gap', () => {
@@ -225,7 +203,7 @@ describe('Line', () => {
       expect(series.every(s => s.emphasis?.disabled)).toBe(true);
     });
 
-    it('draws no stretches and keeps the default width without the option', () => {
+    it('draws no stretches without the option', () => {
       const series = new Line(lowTimeSeries).toSeries({
         ...stretchOptions,
         lowConfidenceStretches: false,

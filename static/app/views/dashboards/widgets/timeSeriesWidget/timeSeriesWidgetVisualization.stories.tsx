@@ -925,6 +925,8 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
           samples to be reliable. With <code>showConfidence</code>,{' '}
           <code>TimeSeriesWidgetVisualization</code> hatches over any stretch of time
           where a visible series has low confidence data, and the tooltip labels them.
+          Lines are also drawn thicker and darker (lighter in the dark theme) where they
+          have low confidence data, so it's clear which line is low.
         </p>
 
         <Heading as="h3" size="md">
@@ -980,11 +982,6 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         <Heading as="h3" size="md">
           Multiple lines, five low-confidence intervals
         </Heading>
-        <p>
-          When several lines share the chart, the columns alone don't say which line is
-          low, so each line is also drawn thicker and darker (lighter in the dark theme)
-          where it has low confidence data.
-        </p>
         <LargeWidget>
           <TimeSeriesWidgetVisualization
             showConfidence

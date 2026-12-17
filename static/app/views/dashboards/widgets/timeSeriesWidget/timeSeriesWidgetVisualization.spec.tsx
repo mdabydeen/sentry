@@ -272,21 +272,19 @@ describe('TimeSeriesWidgetVisualization', () => {
       );
 
       expect(plottedLines()).toHaveLength(1);
-      expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
+      expect(plottedLines()[0]?.lineStyle).toBeUndefined();
+      expect(lowConfidenceStretches()?.map(item => item.data)).toEqual([
+        [[expect.any(Number), expect.any(Number)]],
+      ]);
     });
 
-    it('leaves a line alone unmarked, since the columns behind it mark it', () => {
-      render(
-        <TimeSeriesWidgetVisualization
-          plottables={lowConfidencePlottables}
-          showConfidence
-        />
-      );
+    it('does not mark low-confidence stretches by default', () => {
+      render(<TimeSeriesWidgetVisualization plottables={lowConfidencePlottables} />);
 
       expect(lowConfidenceStretches()).toEqual([]);
     });
 
-    it('marks the low confidence stretches of several lines', () => {
+    it('marks the low confidence stretches of each line', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -306,10 +304,6 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      expect(plottedLines().map(item => item.lineStyle)).toEqual([
-        {width: 1.5},
-        {width: 1.5},
-      ]);
       expect(
         lowConfidenceStretches()?.map(item => [
           item.name,

@@ -33,9 +33,12 @@ export function mixColorsInOklch(
 }
 
 /**
- * Below this chroma, in `color`'s units, a color's hue is just rounding noise
+ * Below this chroma, in `color`'s units (0.02 in CSS units), a color counts as
+ * a gray. Browsers treat near-grays like the theme's text colors this way in
+ * `color-mix`, so mixing them in darkens or lightens a color without turning
+ * it toward their faint hue
  */
-const GRAY_CHROMA = 0.01;
+const GRAY_CHROMA = 2;
 
 function isGray([, chroma]: Oklch): boolean {
   return chroma < GRAY_CHROMA;
