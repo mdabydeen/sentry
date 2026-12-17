@@ -63,7 +63,7 @@ describe('CheckoutSuccessExperiment', () => {
       await screen.findByText('Pleasure doing business with you')
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Explore Sentry'})
+      screen.queryByRole('button', {name: 'Get more out of Team'})
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: 'View your subscription'})
@@ -89,12 +89,14 @@ describe('CheckoutSuccessExperiment', () => {
       {organization: testOrganization}
     );
 
-    const exploreSentry = await screen.findByRole('button', {name: 'Explore Sentry'});
+    const getMoreOutOfPlan = await screen.findByRole('button', {
+      name: 'Get more out of Team',
+    });
     expect(
       screen.queryByRole('button', {name: 'View your subscription'})
     ).not.toBeInTheDocument();
 
-    await userEvent.click(exploreSentry);
+    await userEvent.click(getMoreOutOfPlan);
 
     expect(screen.getByRole('button', {name: 'Invite Teammates'})).toBeInTheDocument();
     expect(
@@ -124,7 +126,7 @@ describe('CheckoutSuccessExperiment', () => {
       await screen.findByText('Pleasure doing business with you')
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Explore Sentry'})
+      screen.queryByRole('button', {name: 'Get more out of Team'})
     ).not.toBeInTheDocument();
     expect(exposureRequest).not.toHaveBeenCalled();
   });
@@ -142,7 +144,7 @@ describe('CheckoutSuccessExperiment', () => {
 
     expect(await screen.findByText(/^Consider it done/)).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Explore Sentry'})
+      screen.queryByRole('button', {name: 'Get more out of Team'})
     ).not.toBeInTheDocument();
     expect(exposureRequest).not.toHaveBeenCalled();
   });
@@ -168,7 +170,9 @@ describe('CheckoutSuccessExperiment', () => {
     );
     renderGlobalModal({organization});
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Explore Sentry'}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Get more out of Team'})
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Invite Teammates'}));
     await userEvent.type(
       await screen.findByRole('combobox', {name: 'Email Addresses'}),

@@ -46,7 +46,8 @@ export function CheckoutSuccessExperiment({
     reportExposure: isEligible,
   });
 
-  if (!isEligible || !inExperiment) {
+  // Eligible orgs always have a plan; checking it here narrows the type for the button text.
+  if (!basePlan || !isEligible || !inExperiment) {
     return (
       <CheckoutSuccessLayout header={<CheckoutSuccessHeader />}>
         <CheckoutSuccess {...checkoutSuccessProps} />
@@ -90,7 +91,7 @@ export function CheckoutSuccessExperiment({
           {...checkoutSuccessProps}
           primaryAction={
             <Button variant="primary" onClick={() => setIsExploring(true)}>
-              {t('Explore Sentry')}
+              {t('Get more out of %s', basePlan.name)}
             </Button>
           }
         />
