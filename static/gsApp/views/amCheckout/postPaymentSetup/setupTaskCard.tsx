@@ -1,11 +1,13 @@
 import styled from '@emotion/styled';
+import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {motion} from 'motion/react';
 
 import {Image} from '@sentry/scraps/image';
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
+import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {ONBOARDING_ENTER} from 'sentry/views/onboarding/animations';
 
@@ -20,6 +22,8 @@ const CARD_WIDTH = scaledFromDesign(386);
 const CARD_MIN_HEIGHT = scaledFromDesign(541);
 const ILLUSTRATION_AREA_HEIGHT = scaledFromDesign(200);
 const COPY_TOP_GAP = scaledFromDesign(48);
+// The height of the action button, so a card does not jump as its action loads or completes.
+const TASK_ACTION_HEIGHT = '36px';
 
 interface SetupTaskCardProps {
   /**
@@ -106,6 +110,25 @@ const ScaledLayer = styled(Container)`
   transform: scale(${CARD_SCALE});
   transform-origin: top left;
 `;
+
+export function SetupTaskPending() {
+  return <Placeholder height={TASK_ACTION_HEIGHT} />;
+}
+
+interface SetupTaskConnectedProps {
+  children: string;
+}
+
+export function SetupTaskConnected({children}: SetupTaskConnectedProps) {
+  return (
+    <Flex align="center" justify="center" gap="md" minHeight={TASK_ACTION_HEIGHT}>
+      <IconCircleCheckmark size="sm" variant="success" />
+      <Text bold variant="success">
+        {children}
+      </Text>
+    </Flex>
+  );
+}
 
 const TransformedImage = styled(Image)<{cssTransform?: string}>`
   transform: ${p => p.cssTransform};

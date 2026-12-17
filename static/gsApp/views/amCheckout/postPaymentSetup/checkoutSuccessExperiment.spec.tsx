@@ -46,6 +46,14 @@ describe('CheckoutSuccessExperiment', () => {
     registerOverride('react-hook:use-experiment', useExperiment);
     _resetExposureTracking();
     exposureRequest = MockApiClient.addMockResponse({url: exposureUrl, method: 'POST'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${testOrganization.slug}/config/integrations/`,
+      body: {providers: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${testOrganization.slug}/integrations/`,
+      body: [],
+    });
   });
 
   it('keeps the current screen for control and reports exposure', async () => {

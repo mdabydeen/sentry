@@ -17,11 +17,13 @@ const ILLUSTRATION_PLACEMENT = {
 
 interface InviteTeammatesTaskProps {
   hasInvited: boolean;
+  isPrimary: boolean;
   onInvitesSent: () => void;
 }
 
 export function InviteTeammatesTask({
   hasInvited,
+  isPrimary,
   onInvitesSent,
 }: InviteTeammatesTaskProps) {
   return (
@@ -38,7 +40,7 @@ export function InviteTeammatesTask({
       learnMoreUrl="https://docs.sentry.io/organization/membership/"
     >
       <Button
-        variant={hasInvited ? 'secondary' : 'primary'}
+        variant={isPrimary ? 'primary' : 'secondary'}
         onClick={() =>
           openInviteMembersModal({source: 'post_payment_setup', onInvitesSent})
         }

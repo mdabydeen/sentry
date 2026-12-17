@@ -5,16 +5,25 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {ONBOARDING_STAGGER} from 'sentry/views/onboarding/animations';
 
+import {ConnectSlackTask} from './connectSlackTask';
 import {InviteTeammatesTask} from './inviteTeammatesTask';
 import {SETUP_PAGE_WIDTH} from './postPaymentHeader';
 import {scaledFromDesign} from './setupTaskCard';
+import {useSlackConnection} from './useSlackConnection';
+
+const TASK_ORDER = ['invite', 'slack'] as const;
 
 const SIDE_CARD_OFFSET = scaledFromDesign(59);
+const MIDDLE_CARD_OFFSET = '0px';
 // Room for the art that rises above a card, once the cards stack in one column.
 const STACKED_CARD_OFFSET = '140px';
 
 export function PostPaymentSetup() {
   const [hasInvited, setHasInvited] = useState(false);
+  const {isConnected: isSlackConnected} = useSlackConnection();
+
+  const isTaskDone = {invite: hasInvited, slack: isSlackConnected};
+  const nextTask = TASK_ORDER.find(task => !isTaskDone[task]);
 
   return (
     <Flex width="100%" justify="center" padding="0 2xl 2xl">
@@ -29,8 +38,12 @@ export function PostPaymentSetup() {
         <SetupTaskSlot sideBySideOffset={SIDE_CARD_OFFSET}>
           <InviteTeammatesTask
             hasInvited={hasInvited}
+            isPrimary={nextTask === 'invite'}
             onInvitesSent={() => setHasInvited(true)}
           />
+        </SetupTaskSlot>
+        <SetupTaskSlot sideBySideOffset={MIDDLE_CARD_OFFSET}>
+          <ConnectSlackTask isPrimary={nextTask === 'slack'} />
         </SetupTaskSlot>
       </MotionFlex>
     </Flex>
