@@ -34,7 +34,6 @@ from sentry.utils import metrics
 from sentry.utils.sdk import set_current_event_project
 
 error_logger = logging.getLogger("sentry.errors.events")
-info_logger = logging.getLogger("sentry.symbolication")
 
 
 def get_symbolication_functions(
@@ -66,7 +65,6 @@ def _do_symbolicate_event(
     *,
     task_kind: SymbolicatorTaskKind,
     start_time: float | None,
-    event_id: str | None,
     data: MutableMapping[str, Any],
     has_attachments: bool = False,
     symbolicate_functions: list[SymbolicatorFunction] | None = None,
@@ -310,7 +308,6 @@ def make_task_fn(name: str, queue: str, task_kind: SymbolicatorTaskKind) -> Symb
         return _do_symbolicate_event(
             task_kind=task_kind,
             start_time=start_time,
-            event_id=event_id,
             data=data,
             has_attachments=has_attachments,
             symbolicate_functions=symbolicate_function_values,

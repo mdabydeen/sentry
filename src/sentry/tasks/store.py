@@ -51,7 +51,6 @@ if TYPE_CHECKING:
     from sentry.event_manager import PersistRetryState, TransactionPersistRetryState
 
 error_logger = logging.getLogger("sentry.errors.events")
-info_logger = logging.getLogger("sentry.store")
 
 # Nodestore operations during save stop retrying after 25s. An in-flight
 # attempt may overrun that by up to ~5s, keeping one operation within ~30s,
@@ -76,10 +75,6 @@ ERROR_PERSIST_RETRY_ROLLOUT_OPTION = "store.save-event-error.persist-retry.rollo
 ERROR_PERSIST_RETRY_DISABLED_OPTION = "store.save-event-error.persist-retry.disabled"
 TRANSACTION_PERSIST_RETRY_ROLLOUT_OPTION = "store.save-event-transaction.persist-retry.rollout"
 TRANSACTION_PERSIST_RETRY_DISABLED_OPTION = "store.save-event-transaction.persist-retry.disabled"
-
-
-class RetryProcessing(Exception):
-    pass
 
 
 def should_process(data: Mapping[str, Any]) -> bool:
@@ -132,7 +127,6 @@ def submit_process(
 @dataclass(frozen=True)
 class SaveEventTaskKind:
     has_attachments: bool = False
-    from_reprocessing: bool = False
 
 
 def submit_save_event(
@@ -144,7 +138,6 @@ def submit_save_event(
     inline: bool = False,
     unprocessed: MutableMapping[str, Any] | None = None,
 ) -> None:
-    # XXX: honor from_reprocessing
     if task_kind.has_attachments:
         task = save_event_attachments
     else:
@@ -166,7 +159,6 @@ def submit_save_event(
 
 def _do_preprocess_event(
     start_time: float | None,
-    event_id: str | None,
     from_reprocessing: bool,
     project: Project | None,
     data: MutableMapping[str, Any],
@@ -187,7 +179,6 @@ def _do_preprocess_event(
         event_data=data,
     )
 
-    original_data = data
     event_id = data["event_id"]
     project_id = data["project"]
     set_current_event_project(project_id)
@@ -292,14 +283,11 @@ def _do_preprocess_event(
         return
 
     submit_save_event(
-        SaveEventTaskKind(
-            has_attachments=has_attachments,
-            from_reprocessing=from_reprocessing,
-        ),
+        SaveEventTaskKind(has_attachments=has_attachments),
         project_id=project_id,
         event_id=event_id,
         start_time=start_time,
-        data=original_data,
+        data=data,
         inline=inline_save_event,
     )
 
@@ -307,16 +295,13 @@ def _do_preprocess_event(
 def preprocess_event(
     data: MutableMapping[str, Any],
     start_time: float | None = None,
-    event_id: str | None = None,
     project: Project | None = None,
     has_attachments: bool = False,
     inline_save_event: bool = False,
-    **kwargs: Any,
 ) -> None:
     return _do_preprocess_event(
         data=data,
         start_time=start_time,
-        event_id=event_id,
         from_reprocessing=False,
         project=project,
         has_attachments=has_attachments,
@@ -327,14 +312,11 @@ def preprocess_event(
 def preprocess_event_from_reprocessing(
     data: MutableMapping[str, Any],
     start_time: float | None = None,
-    event_id: str | None = None,
     project: Project | None = None,
-    **kwargs: Any,
 ) -> None:
     return _do_preprocess_event(
         data=data,
         start_time=start_time,
-        event_id=event_id,
         from_reprocessing=True,
         project=project,
     )
@@ -372,7 +354,6 @@ def normalize_event(data: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
 
 def do_process_event(
     start_time: float | None,
-    event_id: str | None,
     from_reprocessing: bool,
     data: MutableMapping[str, Any],
     data_has_changed: bool = False,
@@ -391,10 +372,7 @@ def do_process_event(
     data_event_id = data["event_id"]
 
     def _continue_to_save_event() -> None:
-        task_kind = SaveEventTaskKind(
-            from_reprocessing=from_reprocessing,
-            has_attachments=has_attachments,
-        )
+        task_kind = SaveEventTaskKind(has_attachments=has_attachments)
         submit_save_event(
             task_kind,
             project_id=project_id,
@@ -461,7 +439,7 @@ def do_process_event(
 
     assert data["project"] == project_id, "Project cannot be mutated by plugins"
 
-    # We cannot persist canonical types in the cache, so we need to
+    # Task payloads cannot serialize canonical types, so we need to
     # downgrade this.
     if not isinstance(data, dict):
         data = dict(data.items())
@@ -509,7 +487,6 @@ def process_event(
         return
     return do_process_event(
         start_time=start_time,
-        event_id=event_id,
         from_reprocessing=False,
         data_has_changed=data_has_changed,
         from_symbolicate=from_symbolicate,
@@ -541,7 +518,6 @@ def process_event_from_reprocessing(
         return
     return do_process_event(
         start_time=start_time,
-        event_id=event_id,
         from_reprocessing=True,
         data_has_changed=data_has_changed,
         from_symbolicate=from_symbolicate,
@@ -570,7 +546,6 @@ def _do_save_event(
     project_id: int | None = None,
     has_attachments: bool = False,
     unprocessed: MutableMapping[str, Any] | None = None,
-    **kwargs: Any,
 ) -> None:
     """
     Saves an event to the database.
@@ -590,8 +565,7 @@ def _do_save_event(
     )
 
     with metrics.global_tags(tags={"event_type": event_type}):
-        # only when we come from reprocessing we get a project_id sent into
-        # the task.
+        # Producers pass project_id; fall back to the payload for tasks without it.
         if project_id is None:
             project_id = data.pop("project")
             set_current_event_project(project_id)
@@ -701,6 +675,7 @@ def save_event(
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
+    unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
     if data is None:
@@ -710,7 +685,7 @@ def save_event(
         data=data,
         start_time=start_time,
         project_id=project_id,
-        **kwargs,
+        unprocessed=unprocessed,
     )
 
 
@@ -853,7 +828,6 @@ def save_event_transaction(
         data=data,
         start_time=start_time,
         project_id=project_id,
-        **kwargs,
     )
     if event_id:
         track_sampled_event(
@@ -891,6 +865,7 @@ def save_event_attachments(
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
+    unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
     if data is None:
@@ -901,5 +876,5 @@ def save_event_attachments(
         start_time=start_time,
         project_id=project_id,
         has_attachments=True,
-        **kwargs,
+        unprocessed=unprocessed,
     )
